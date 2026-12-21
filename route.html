@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SafePath: Kalaburagi route finder</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root{--bg:#FBF6F0;--ink:#2B2233;--grey:#6B6275;--plum:#3B1F4F;--rose:#D94F70;--teal:#2A9D8F;--line:#EADFD2}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Georgia,serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column;height:100vh}
+  header{padding:12px 18px;background:var(--plum);color:#fff}
+  header h1{margin:0;font-size:22px}
+  header p{margin:2px 0 0;font:13px system-ui,sans-serif;color:#E7D6EE}
+  main{flex:1;display:flex;min-height:0}
+  aside{width:300px;padding:16px;overflow:auto;border-right:1px solid var(--line);font:14px system-ui,sans-serif}
+  #map{flex:1}
+  h2{font:600 15px Georgia,serif;margin:14px 0 6px;color:var(--plum)}
+  label{display:flex;gap:8px;align-items:center;margin:5px 0}
+  input[type=range]{width:100%}
+  .row{display:flex;justify-content:space-between;color:var(--grey);font-size:12px}
+  button{margin-top:12px;padding:8px 12px;border:0;border-radius:6px;background:var(--rose);color:#fff;font-size:14px;cursor:pointer}
+  #out{margin-top:12px;padding:10px;background:#fff;border:1px solid var(--line);border-radius:6px;min-height:70px;line-height:1.5}
+  .note{margin-top:14px;font-size:12px;color:var(--grey)}
+  .sw{display:inline-block;width:22px;height:4px;margin-right:6px;vertical-align:middle}
+  @media(max-width:760px){main{flex-direction:column}aside{width:100%;max-height:48%;border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>SafePath</h1>
+  <p>Safety-aware walking routes for Kalaburagi</p>
+</header>
+<main>
+<aside>
+  <p id="status">Loading map data…</p>
+  <h2>1. Pick two points</h2>
+  <div>Click the map for the start, then the destination.</div>
+  <h2>2. Safety filters</h2>
+  <div id="filters"></div>
+  <label><input type="checkbox" id="night"> Night mode (lighting and isolation count more)</label>
+  <h2>3. Shortest ↔ Safest</h2>
+  <input type="range" id="lam" min="0" max="10" step="1" value="5">
+  <div class="row"><span>Shortest</span><span id="lamv">5</span><span>Safest</span></div>
+  <button id="reset">Clear points</button>
+  <button id="rep" style="background:#3B1F4F">Report unsafe spot</button>
+  <h2>Safety tools</h2>
+  <a href="tel:112"><button style="background:#B3261E;margin-top:0">SOS: call 112</button></a>
+  <button id="share" style="background:#2A9D8F">Share my live location</button>
+  <div id="out">Choose a start and destination on the map.</div>
+  <p><span class="sw" style="background:#6B6275"></span>Shortest route<br><span class="sw" style="background:#2A9D8F"></span>Your safety route</p>
+  <p class="note">Incident, lighting and CCTV layers are simulated for testing. Distance to police, crowd and buildings come from OpenStreetMap. User reports are stored only in this browser for now and fade over about a week. Scores are estimates, not guarantees. In an emergency, call 112.</p>
+</aside>
+<div id="map"></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const NAMES={far_police:"Far from police",not_crowded:"Not crowded",isolated:"Few buildings nearby",dark:"Poor lighting",no_cctv:"No CCTV",incidents:"Past incidents",reports:"Recent user reports"};
+let mid,reporting=false,D,adj,N,E,F,rawRisk,lineS,lineF,mS,mE,start=null,end=null;
+const map=L.map('map').setView([17.3297,76.8343],13);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{attribution:'&copy; OpenStreetMap contributors &copy; CARTO',maxZoom:19}).addTo(map);
+
+fetch('data/kalaburagi.json').then(r=>r.json()).then(d=>{
+  D=d;N=d.nodes;E=d.edges;F=d.feats;
+  adj=N.map(()=>[]);
+  E.forEach((e,i)=>{adj[e[0]].push([e[1],i]);adj[e[1]].push([e[0],i]);});
+  mid=E.map(e=>[(N[e[0]][0]+N[e[1]][0])/2,(N[e[0]][1]+N[e[1]][1])/2]);
+  const box=document.getElementById('filters');
+  F.concat(['reports']).forEach(f=>{const l=document.createElement('label');
+    l.innerHTML=`<input type="checkbox" data-f="${f}" checked> ${NAMES[f]||f}`;box.appendChild(l);});
+  document.getElementById('status').textContent=N.length.toLocaleString()+' intersections, '+E.length.toLocaleString()+' road segments loaded.';
+  document.querySelectorAll('input').forEach(i=>i.addEventListener('input',update));
+}).catch(()=>{document.getElementById('status').textContent='Could not load data/kalaburagi.json.';});
+
+function getReports(){try{return JSON.parse(localStorage.getItem('sp_reports')||'[]');}catch(e){return [];}}
+function repScore(){
+  const R=getReports(),now=Date.now(),out=new Float32Array(E.length);
+  if(!R.length)return out;
+  E.forEach((e,i)=>{let sc=0;R.forEach(r=>{
+    const dy=(mid[i][0]-r.lat)*110540,dx=(mid[i][1]-r.lng)*111320*Math.cos(r.lat*Math.PI/180);
+    const d=Math.hypot(dx,dy),age=(now-r.t)/864e5;
+    sc+=Math.exp(-d/150)*Math.exp(-age/7);});out[i]=Math.min(sc,1);});
+  return out;
+}
+function computeRisk(){
+  const on=[...document.querySelectorAll('#filters input:checked')].map(i=>i.dataset.f);
+  const night=document.getElementById('night').checked;
+  const w=on.map(f=>night&&(f==='dark'||f==='isolated')?1.5:1);
+  const sw=w.reduce((a,b)=>a+b,0);
+  const rep=repScore();
+  const raw=new Float32Array(E.length);
+  if(sw>0)E.forEach((e,i)=>{let s=0;on.forEach((f,j)=>{const v=f==='reports'?rep[i]:e[F.indexOf(f)+3];s+=w[j]*v;});raw[i]=s/sw;});
+  const order=[...raw.keys()].sort((a,b)=>raw[a]-raw[b]);
+  const r=new Float32Array(E.length);
+  if(sw>0)order.forEach((e,rank)=>r[e]=rank/(E.length-1));
+  return r;
+}
+function dijkstra(s,t,lam,risk){
+  const dist=new Float64Array(N.length).fill(Infinity),prev=new Int32Array(N.length).fill(-1),pe=new Int32Array(N.length).fill(-1);
+  const h=[[0,s]];dist[s]=0;
+  const push=x=>{h.push(x);let i=h.length-1;while(i>0){const p=(i-1)>>1;if(h[p][0]<=h[i][0])break;[h[p],h[i]]=[h[i],h[p]];i=p;}};
+  const pop=()=>{const top=h[0],last=h.pop();if(h.length){h[0]=last;let i=0;for(;;){let l=2*i+1,r=l+1,m=i;if(l<h.length&&h[l][0]<h[m][0])m=l;if(r<h.length&&h[r][0]<h[m][0])m=r;if(m===i)break;[h[m],h[i]]=[h[i],h[m]];i=m;}}return top;};
+  while(h.length){const [d,u]=pop();if(d>dist[u])continue;if(u===t)break;
+    for(const [v,ei] of adj[u]){const nd=d+E[ei][2]*(1+lam*risk[ei]);if(nd<dist[v]){dist[v]=nd;prev[v]=u;pe[v]=ei;push([nd,v]);}}}
+  if(prev[t]<0&&s!==t)return null;
+  const path=[t],eds=[];for(let c=t;c!==s;c=prev[c]){eds.push(pe[c]);path.push(prev[c]);}
+  return {path:path.reverse(),eds};
+}
+function stat(p,risk){let L=0,R=0;p.eds.forEach(i=>{L+=E[i][2];R+=risk[i]*E[i][2];});return [L,R/L];}
+function nearest(ll){let b=0,bd=1e9;N.forEach((n,i)=>{const d=(n[0]-ll.lat)**2+(n[1]-ll.lng)**2;if(d<bd){bd=d;b=i;}});return b;}
+const pts=p=>p.path.map(i=>N[i]);
+
+map.on('click',e=>{
+  if(!D)return;
+  if(reporting){const R=getReports();R.push({lat:e.latlng.lat,lng:e.latlng.lng,t:Date.now()});
+    try{localStorage.setItem('sp_reports',JSON.stringify(R));}catch(x){}
+    L.circleMarker(e.latlng,{color:'#B3261E',radius:8}).addTo(map).bindTooltip('Reported');
+    reporting=false;document.getElementById('rep').textContent='Report unsafe spot';update();return;}
+  if(start!==null&&end!==null)clearAll();
+  const n=nearest(e.latlng);
+  if(start===null){start=n;mS=L.marker(N[n]).addTo(map).bindTooltip('Start');}
+  else{end=n;mE=L.marker(N[n]).addTo(map).bindTooltip('Destination');update();}
+});
+function clearAll(){[mS,mE,lineS,lineF].forEach(x=>x&&map.removeLayer(x));start=end=null;document.getElementById('out').textContent='Choose a start and destination on the map.';}
+document.getElementById('reset').onclick=clearAll;
+document.getElementById('rep').onclick=()=>{reporting=true;document.getElementById('rep').textContent='Click the unsafe spot on the map';};
+document.getElementById('share').onclick=()=>{navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>{
+  const u='https://maps.google.com/?q='+p.coords.latitude+','+p.coords.longitude;
+  window.open('https://wa.me/?text='+encodeURIComponent('I am here, please track me: '+u),'_blank');},()=>alert('Allow location access to share it.')):alert('Location is not supported on this device.');};
+function update(){
+  document.getElementById('lamv').textContent=document.getElementById('lam').value;
+  if(!D||start===null||end===null)return;
+  const lam=+document.getElementById('lam').value,risk=computeRisk();
+  const a=dijkstra(start,end,0,risk),b=dijkstra(start,end,lam,risk);
+  if(!a||!b){document.getElementById('out').textContent='No walking route found between these points.';return;}
+  [lineS,lineF].forEach(x=>x&&map.removeLayer(x));
+  lineS=L.polyline(pts(a),{color:'#6B6275',weight:5,dashArray:'8'}).addTo(map);
+  lineF=L.polyline(pts(b),{color:'#2A9D8F',weight:6}).addTo(map);
+  map.fitBounds(lineF.getBounds(),{padding:[40,40]});
+  const [L0,K0]=stat(a,risk),[L1,K1]=stat(b,risk);
+  const more=100*(L1-L0)/L0,less=K0>0?100*(K0-K1)/K0:0;
+  document.getElementById('out').innerHTML=
+    `Shortest: <b>${(L0/1000).toFixed(2)} km</b><br>Your route: <b>${(L1/1000).toFixed(2)} km</b> (${more.toFixed(1)}% longer)<br>Modelled risk: <b>${less.toFixed(1)}% lower</b>`;
+}
+</script>
+</body>
+</html>
