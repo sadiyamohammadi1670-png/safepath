@@ -58,7 +58,7 @@
 const NAMES={far_police:"Far from police",not_crowded:"Not crowded",isolated:"Few buildings nearby",dark:"Poor lighting",no_cctv:"No CCTV",incidents:"Past incidents",reports:"Recent user reports"};
 let mid,reporting=false,D,adj,N,E,F,rawRisk,lineS,lineF,mS,mE,start=null,end=null;
 const map=L.map('map').setView([17.3297,76.8343],13);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{attribution:'&copy; OpenStreetMap contributors &copy; CARTO',maxZoom:19}).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OpenStreetMap contributors',maxZoom:19}).addTo(map);
 
 fetch('data/kalaburagi.json').then(r=>r.json()).then(d=>{
   D=d;N=d.nodes;E=d.edges;F=d.feats;
