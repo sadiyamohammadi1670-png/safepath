@@ -1,45 +1,233 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-
-    <title>Smart Tourist Navigation</title>
-
-    <link rel="stylesheet" href="style.css">
-
-    <!-- Leaflet CSS -->
-
-    <link rel="stylesheet"
-    href="https://unpkg.com/leaflet/dist/leaflet.css"/>
-
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SafePath — Women's Safety Route Finder</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--rose:#E8336D;--rose-lt:#FF6B9D;--wine:#7B1040;--night:#0F0A14;--dusk:#1C1225;--plum:#2E1A3B;--muted:#8C7A90;--safe:#2ECC71;--warn:#F39C12;--danger:#E74C3C;--glow:0 0 30px rgba(232,51,109,.25)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'DM Sans',sans-serif;background:var(--night);color:#F0E8F5;min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse 80% 50% at 15% 20%,rgba(123,16,64,.35),transparent 60%),radial-gradient(ellipse 60% 40% at 85% 80%,rgba(232,51,109,.2),transparent 55%),radial-gradient(ellipse 50% 60% at 50% 50%,rgba(46,26,59,.8),transparent 80%)}
+#app{position:relative;z-index:1;display:flex;flex-direction:column;min-height:100vh}
+header{display:flex;align-items:center;justify-content:space-between;padding:1.1rem 2rem;border-bottom:1px solid rgba(232,51,109,.2);backdrop-filter:blur(12px);background:rgba(15,10,20,.6);position:sticky;top:0;z-index:1000}
+.logo{display:flex;align-items:center;gap:.75rem}
+.logo-icon{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--rose),var(--wine));display:flex;align-items:center;justify-content:center;font-size:1.2rem;box-shadow:var(--glow)}
+.logo-text{font-family:'Playfair Display',serif;font-size:1.5rem;font-weight:700}
+.logo-text span{color:var(--rose-lt)}
+.tagline{font-size:.72rem;color:var(--muted);letter-spacing:.12em;text-transform:uppercase}
+.header-badge{background:rgba(232,51,109,.15);border:1px solid rgba(232,51,109,.3);padding:.4rem 1rem;border-radius:999px;font-size:.78rem;color:var(--rose-lt)}
+main{display:grid;grid-template-columns:360px 1fr;grid-template-rows:1fr auto;flex:1;min-height:0}
+.sidebar{grid-row:1/3;background:rgba(28,18,37,.85);border-right:1px solid rgba(232,51,109,.12);padding:1.5rem 1.4rem;display:flex;flex-direction:column;gap:1.2rem;overflow-y:auto;max-height:calc(100vh - 73px)}
+.section-label{font-size:.68rem;letter-spacing:.15em;text-transform:uppercase;color:var(--rose);font-weight:600;margin-bottom:.5rem}
+select,input[type=text]{background:rgba(46,26,59,.7);border:1px solid rgba(232,51,109,.2);border-radius:10px;padding:.65rem 1rem;color:#F0E8F5;font-family:'DM Sans',sans-serif;font-size:.9rem;outline:none;width:100%}
+select option{background:#1C1225}
+.route-inputs{display:flex;flex-direction:column;gap:.6rem}
+.input-wrap{position:relative}
+.dot{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:10px;height:10px;border-radius:50%}
+.dot.start{background:var(--safe);box-shadow:0 0 8px var(--safe)}
+.dot.end{background:var(--rose);box-shadow:0 0 8px var(--rose)}
+.input-wrap input{padding-left:2.2rem}
+.filters{display:flex;flex-direction:column;gap:.45rem}
+.filter-item{display:flex;align-items:center;justify-content:space-between;background:rgba(46,26,59,.5);border:1px solid rgba(232,51,109,.1);border-radius:10px;padding:.55rem 1rem;cursor:pointer;transition:.2s;user-select:none}
+.filter-item:hover{border-color:rgba(232,51,109,.4);background:rgba(232,51,109,.08)}
+.filter-item.active{border-color:var(--rose);background:rgba(232,51,109,.12)}
+.filter-label{font-size:.86rem}
+.toggle{width:36px;height:20px;border-radius:999px;background:rgba(46,26,59,.8);border:1px solid rgba(232,51,109,.3);position:relative;transition:.2s;flex-shrink:0}
+.toggle::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#8C7A90;transition:.2s}
+.filter-item.active .toggle{background:rgba(232,51,109,.3)}
+.filter-item.active .toggle::after{transform:translateX(16px);background:var(--rose)}
+.slider-wrap{background:rgba(46,26,59,.5);border:1px solid rgba(232,51,109,.1);border-radius:10px;padding:.8rem 1rem}
+input[type=range]{width:100%;accent-color:var(--rose)}
+.srow{display:flex;justify-content:space-between;font-size:.75rem;color:var(--muted);margin-top:.2rem}
+.srow b{color:var(--rose-lt)}
+.btn{width:100%;padding:.75rem;border:none;border-radius:12px;cursor:pointer;font-family:'DM Sans',sans-serif;font-size:.9rem;font-weight:600;color:#fff;transition:.15s}
+.btn:hover{transform:translateY(-2px)}
+.btn-primary{background:linear-gradient(135deg,var(--rose),var(--wine));box-shadow:0 4px 20px rgba(232,51,109,.35)}
+.btn-ghost{background:rgba(46,26,59,.8);border:1px solid rgba(232,51,109,.3)}
+.btn-sos{background:linear-gradient(135deg,#E74C3C,#8E1B12)}
+.btn-row{display:flex;gap:.5rem}
+.btn-row a{flex:1;text-decoration:none}
+.legend{display:flex;gap:.9rem;flex-wrap:wrap}
+.leg{display:flex;align-items:center;gap:.4rem;font-size:.78rem;color:var(--muted)}
+.leg-dot{width:10px;height:10px;border-radius:50%}
+.algo-panel{background:rgba(123,16,64,.15);border:1px solid rgba(232,51,109,.2);border-radius:12px;padding:1rem}
+.algo-panel h4{font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--rose);margin-bottom:.6rem}
+.algo-step{display:flex;gap:.6rem;align-items:center;font-size:.78rem;color:var(--muted);margin-bottom:.35rem}
+.step-num{width:20px;height:20px;border-radius:50%;background:rgba(232,51,109,.2);border:1px solid rgba(232,51,109,.3);display:flex;align-items:center;justify-content:center;font-size:.65rem;font-weight:700;color:var(--rose);flex-shrink:0}
+.algo-step.done .step-num{background:var(--safe);border-color:var(--safe);color:#fff}
+.note{font-size:.72rem;color:var(--muted);line-height:1.5}
+.map-container{position:relative;min-height:420px}
+#map{position:absolute;inset:0;background:#15101b}
+.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.7)}
+.map-overlay{position:absolute;top:1rem;right:1rem;z-index:900;display:flex;flex-direction:column;gap:.5rem}
+.map-btn{width:38px;height:38px;background:rgba(28,18,37,.92);border:1px solid rgba(232,51,109,.25);border-radius:8px;cursor:pointer;color:#F0E8F5;font-size:1.1rem}
+.map-btn:hover{border-color:var(--rose)}
+.hint{position:absolute;left:1rem;bottom:1rem;z-index:900;background:rgba(28,18,37,.92);border:1px solid rgba(232,51,109,.25);border-radius:10px;padding:.5rem .9rem;font-size:.8rem;color:var(--rose-lt)}
+.results-panel{background:rgba(28,18,37,.9);border-top:1px solid rgba(232,51,109,.12);padding:1rem 1.5rem;display:flex;gap:1rem;overflow-x:auto}
+.route-card{min-width:230px;flex:1;background:rgba(46,26,59,.6);border:1px solid rgba(232,51,109,.15);border-radius:14px;padding:1rem 1.2rem;position:relative;overflow:hidden}
+.route-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--muted),transparent)}
+.route-card.best{border-color:var(--rose)}
+.route-card.best::before{background:linear-gradient(90deg,var(--safe),transparent)}
+.card-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:.5rem}
+.card-name{font-family:'Playfair Display',serif;font-size:1rem;font-weight:700}
+.badge{font-size:.66rem;font-weight:600;padding:.2rem .55rem;border-radius:999px}
+.b-safe{background:rgba(46,204,113,.2);color:var(--safe);border:1px solid rgba(46,204,113,.4)}
+.b-warn{background:rgba(243,156,18,.2);color:var(--warn);border:1px solid rgba(243,156,18,.4)}
+.b-danger{background:rgba(231,76,60,.2);color:var(--danger);border:1px solid rgba(231,76,60,.4)}
+.b-none{background:rgba(140,122,144,.2);color:var(--muted);border:1px solid rgba(140,122,144,.4)}
+.card-stats{display:flex;gap:1rem;flex-wrap:wrap}
+.stat{font-size:.76rem;color:var(--muted)}
+.stat strong{display:block;color:#F0E8F5;font-size:.95rem}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-thumb{background:rgba(232,51,109,.3);border-radius:4px}
+@media(max-width:900px){main{grid-template-columns:1fr;grid-template-rows:auto}.sidebar{grid-row:auto;max-height:none}.results-panel{flex-direction:column}header{padding:1rem}.header-badge{display:none}}
+</style>
 </head>
-
 <body>
+<div id="app">
+<header>
+  <div class="logo"><div class="logo-icon">🛡️</div>
+    <div><div class="logo-text">Safe<span>Path</span></div><div class="tagline">Women's Safety Route Finder</div></div></div>
+  <div class="header-badge">● Kalaburagi prototype</div>
+</header>
+<main>
+<aside class="sidebar">
+  <div><div class="section-label">City</div>
+    <select id="city" disabled><option>Kalaburagi</option></select>
+    <div class="note" style="margin-top:.4rem" id="status">Loading map data…</div></div>
+  <div><div class="section-label">Route Points</div>
+    <div class="route-inputs">
+      <div class="input-wrap"><div class="dot start"></div><input type="text" id="sIn" readonly placeholder="Tap the map for your start"></div>
+      <div class="input-wrap"><div class="dot end"></div><input type="text" id="eIn" readonly placeholder="Then tap your destination"></div>
+    </div></div>
+  <div><div class="section-label">Safety Filters</div><div class="filters" id="filters"></div></div>
+  <div><div class="section-label">Shortest ↔ Safest</div>
+    <div class="slider-wrap"><input type="range" id="lam" min="0" max="10" step="1" value="5">
+      <div class="srow"><span>Shortest</span><b id="lamv">5</b><span>Safest</span></div></div></div>
+  <div class="btn-row">
+    <button class="btn btn-primary" id="rep">Report unsafe spot</button>
+    <button class="btn btn-ghost" id="reset">Clear</button></div>
+  <div><div class="section-label">Safety Tools</div>
+    <div class="btn-row"><a href="tel:112"><button class="btn btn-sos">SOS: call 112</button></a>
+      <button class="btn btn-ghost" id="share">Share location</button></div></div>
+  <div><div class="section-label">Legend</div><div class="legend">
+    <div class="leg"><div class="leg-dot" style="background:#2ECC71"></div>Safe</div>
+    <div class="leg"><div class="leg-dot" style="background:#F39C12"></div>Caution</div>
+    <div class="leg"><div class="leg-dot" style="background:#E74C3C"></div>Danger</div>
+    <div class="leg"><div class="leg-dot" style="background:#E8336D"></div>Best route</div></div></div>
+  <div class="algo-panel"><h4>⚙️ Dijkstra's Algorithm</h4>
+    <div class="algo-step" data-s="1"><div class="step-num">1</div>Initialize safety weights</div>
+    <div class="algo-step" data-s="2"><div class="step-num">2</div>Build adjacency graph</div>
+    <div class="algo-step" data-s="3"><div class="step-num">3</div>Priority queue (min-heap)</div>
+    <div class="algo-step" data-s="4"><div class="step-num">4</div>Relax edges iteratively</div>
+    <div class="algo-step" data-s="5"><div class="step-num">5</div>Extract optimal path</div>
+    <div class="note" id="ms"></div></div>
+  <p class="note">Police distance, crowd and buildings come from OpenStreetMap. Incident, lighting and CCTV layers are simulated for testing. User reports stay in this browser and fade over about a week. Scores are estimates, not guarantees. In an emergency, call 112.</p>
+</aside>
+<div class="map-container"><div id="map"></div>
+  <div class="map-overlay"><button class="map-btn" id="zi">+</button><button class="map-btn" id="zo">−</button><button class="map-btn" id="zr">⟳</button></div>
+  <div class="hint" id="hint">Tap the map to set your start</div></div>
+<div class="results-panel" id="results">
+  <div class="route-card"><div class="card-name">Your routes will appear here</div><div class="stat" style="margin-top:.4rem">Pick a start and a destination on the map.</div></div>
+</div>
+</main>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const NAMES={far_police:"👮 Far from police",not_crowded:"👥 Not crowded",isolated:"🏚️ Few buildings nearby",dark:"💡 Poor lighting",no_cctv:"📹 No CCTV",incidents:"⚠️ Past incidents",reports:"📍 Recent user reports"};
+let D,adj,N,E,F,mid,reporting=false,start=null,end=null,layers=[],mk=[];
+const $=id=>document.getElementById(id);
+const map=L.map('map',{zoomControl:false}).setView([17.3297,76.8343],13);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OpenStreetMap contributors',maxZoom:19}).addTo(map);
+$('zi').onclick=()=>map.zoomIn();$('zo').onclick=()=>map.zoomOut();$('zr').onclick=()=>map.setView([17.3297,76.8343],13);
 
-    <div class="container">
+function addToggle(box,key,label,on){const d=document.createElement('div');d.className='filter-item'+(on?' active':'');d.dataset.f=key;
+  d.innerHTML=`<span class="filter-label">${label}</span><span class="toggle"></span>`;
+  d.onclick=()=>{d.classList.toggle('active');update();};box.appendChild(d);}
 
-        <h1>Smart Tourist Navigation</h1>
+fetch('data/kalaburagi.json').then(r=>r.json()).then(d=>{
+  D=d;N=d.nodes;E=d.edges;F=d.feats;
+  adj=N.map(()=>[]);E.forEach((e,i)=>{adj[e[0]].push([e[1],i]);adj[e[1]].push([e[0],i]);});
+  mid=E.map(e=>[(N[e[0]][0]+N[e[1]][0])/2,(N[e[0]][1]+N[e[1]][1])/2]);
+  const box=$('filters');F.concat(['reports']).forEach(f=>addToggle(box,f,NAMES[f]||f,true));
+  addToggle(box,'night','🌙 Night mode (lighting and isolation count more)',false);
+  $('status').textContent=N.length.toLocaleString()+' intersections · '+E.length.toLocaleString()+' road segments';
+}).catch(()=>{$('status').textContent='Could not load data/kalaburagi.json';});
 
-        <input type="text"
-               id="source"
-               placeholder="Enter Source">
+function getReports(){try{return JSON.parse(localStorage.getItem('sp_reports')||'[]');}catch(e){return [];}}
+function repScore(){const R=getReports(),now=Date.now(),out=new Float32Array(E.length);if(!R.length)return out;
+  E.forEach((e,i)=>{let sc=0;R.forEach(r=>{const dy=(mid[i][0]-r.lat)*110540,dx=(mid[i][1]-r.lng)*111320*Math.cos(r.lat*Math.PI/180);
+    sc+=Math.exp(-Math.hypot(dx,dy)/150)*Math.exp(-((now-r.t)/864e5)/7);});out[i]=Math.min(sc,1);});return out;}
+function computeRisk(){
+  const on=[...document.querySelectorAll('#filters .active')].map(i=>i.dataset.f).filter(f=>f!=='night');
+  const night=!!document.querySelector('#filters [data-f="night"].active');
+  const w=on.map(f=>night&&(f==='dark'||f==='isolated')?1.5:1),sw=w.reduce((a,b)=>a+b,0),rep=repScore();
+  const raw=new Float32Array(E.length);
+  if(sw>0)E.forEach((e,i)=>{let s=0;on.forEach((f,j)=>{s+=w[j]*(f==='reports'?rep[i]:e[F.indexOf(f)+3]);});raw[i]=s/sw;});
+  const order=[...raw.keys()].sort((a,b)=>raw[a]-raw[b]),r=new Float32Array(E.length);
+  if(sw>0)order.forEach((e,k)=>r[e]=k/(E.length-1));return r;}
+function dijkstra(s,t,lam,risk){
+  const dist=new Float64Array(N.length).fill(Infinity),prev=new Int32Array(N.length).fill(-1),pe=new Int32Array(N.length).fill(-1),h=[[0,s]];dist[s]=0;
+  const push=x=>{h.push(x);let i=h.length-1;while(i>0){const p=(i-1)>>1;if(h[p][0]<=h[i][0])break;[h[p],h[i]]=[h[i],h[p]];i=p;}};
+  const pop=()=>{const top=h[0],last=h.pop();if(h.length){h[0]=last;let i=0;for(;;){let l=2*i+1,r=l+1,m=i;if(l<h.length&&h[l][0]<h[m][0])m=l;if(r<h.length&&h[r][0]<h[m][0])m=r;if(m===i)break;[h[m],h[i]]=[h[i],h[m]];i=m;}}return top;};
+  while(h.length){const [d,u]=pop();if(d>dist[u])continue;if(u===t)break;
+    for(const [v,ei] of adj[u]){const nd=d+E[ei][2]*(1+lam*risk[ei]);if(nd<dist[v]){dist[v]=nd;prev[v]=u;pe[v]=ei;push([nd,v]);}}}
+  if(prev[t]<0&&s!==t)return null;
+  const path=[t],eds=[];for(let c=t;c!==s;c=prev[c]){eds.push(pe[c]);path.push(prev[c]);}
+  return {path:path.reverse(),eds:eds.reverse()};}
+const stat=(p,risk)=>{let L=0,R=0;p.eds.forEach(i=>{L+=E[i][2];R+=risk[i]*E[i][2];});return [L,R/L];};
+const nearest=ll=>{let b=0,bd=1e9;N.forEach((n,i)=>{const d=(n[0]-ll.lat)**2+(n[1]-ll.lng)**2;if(d<bd){bd=d;b=i;}});return b;};
+const col=r=>r<.33?'#2ECC71':r<.66?'#F39C12':'#E74C3C';
+const lab=r=>r<.33?['Safe','b-safe']:r<.6?['Caution','b-warn']:['Higher risk','b-danger'];
 
-        <input type="text"
-               id="destination"
-               placeholder="Enter Destination">
+map.on('click',e=>{
+  if(!D)return;
+  if(reporting){const R=getReports();R.push({lat:e.latlng.lat,lng:e.latlng.lng,t:Date.now()});
+    try{localStorage.setItem('sp_reports',JSON.stringify(R));}catch(x){}
+    L.circleMarker(e.latlng,{color:'#E74C3C',radius:9,fillOpacity:.4}).addTo(map).bindTooltip('Reported unsafe spot');
+    reporting=false;$('rep').textContent='Report unsafe spot';$('hint').textContent='Report saved';update();return;}
+  if(start!==null&&end!==null)clearAll();
+  const n=nearest(e.latlng),ll=N[n];
+  if(start===null){start=n;mk.push(L.circleMarker(ll,{color:'#2ECC71',fillColor:'#2ECC71',fillOpacity:1,radius:8}).addTo(map).bindTooltip('Start'));
+    $('sIn').value=ll[0].toFixed(4)+', '+ll[1].toFixed(4);$('hint').textContent='Now tap your destination';}
+  else{end=n;mk.push(L.circleMarker(ll,{color:'#E8336D',fillColor:'#E8336D',fillOpacity:1,radius:8}).addTo(map).bindTooltip('Destination'));
+    $('eIn').value=ll[0].toFixed(4)+', '+ll[1].toFixed(4);update();}
+});
+function clearLayers(){layers.forEach(x=>map.removeLayer(x));layers=[];}
+function clearAll(){clearLayers();mk.forEach(x=>map.removeLayer(x));mk=[];start=end=null;$('sIn').value=$('eIn').value='';
+  $('hint').textContent='Tap the map to set your start';document.querySelectorAll('.algo-step').forEach(s=>s.classList.remove('done'));$('ms').textContent='';}
+$('reset').onclick=clearAll;
+$('rep').onclick=()=>{reporting=true;$('rep').textContent='Tap the unsafe spot…';$('hint').textContent='Tap the unsafe spot on the map';};
+$('share').onclick=()=>{navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>{
+  const u='https://maps.google.com/?q='+p.coords.latitude+','+p.coords.longitude;
+  window.open('https://wa.me/?text='+encodeURIComponent('I am here, please track me: '+u),'_blank');},()=>alert('Allow location access to share it.')):alert('Location is not supported on this device.');};
+$('lam').oninput=update;
 
-        <button onclick="findRoute()">
-            Find Route
-        </button>
-
-        <div id="map"></div>
-
-    </div>
-
-    <!-- Leaflet JS -->
-
-    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
-
-    <script src="script.js"></script>
-
+function update(){
+  $('lamv').textContent=$('lam').value;
+  if(!D||start===null||end===null)return;
+  const lam=+$('lam').value,t0=performance.now(),risk=computeRisk();
+  const a=dijkstra(start,end,0,risk),b=dijkstra(start,end,lam,risk);
+  if(!a||!b){$('results').innerHTML='<div class="route-card"><div class="card-name">No walking route found</div></div>';return;}
+  clearLayers();
+  layers.push(L.polyline(a.path.map(i=>N[i]),{color:'#8C7A90',weight:4,dashArray:'8 8'}).addTo(map));
+  layers.push(L.polyline(b.path.map(i=>N[i]),{color:'#E8336D',weight:11,opacity:.35}).addTo(map));
+  b.eds.forEach((ei,k)=>layers.push(L.polyline([N[b.path[k]],N[b.path[k+1]]],{color:col(risk[ei]),weight:5}).addTo(map)));
+  map.fitBounds(L.polyline(b.path.map(i=>N[i])).getBounds(),{padding:[50,50]});
+  const [L0,K0]=stat(a,risk),[L1,K1]=stat(b,risk),more=100*(L1-L0)/L0,less=K0>0?100*(K0-K1)/K0:0;
+  const [t1,c1]=lab(K1),[t0l,c0]=lab(K0),min=x=>Math.round(x/83.3);
+  $('results').innerHTML=
+   `<div class="route-card"><div class="card-header"><div class="card-name">Shortest route</div><span class="badge ${c0}">${t0l}</span></div>
+     <div class="card-stats"><div class="stat"><strong>${(L0/1000).toFixed(2)} km</strong>distance</div><div class="stat"><strong>~${min(L0)} min</strong>walk</div><div class="stat"><strong>${(K0*100).toFixed(0)}</strong>risk index</div></div></div>
+    <div class="route-card best"><div class="card-header"><div class="card-name">Your safety route</div><span class="badge ${c1}">${t1}</span></div>
+     <div class="card-stats"><div class="stat"><strong>${(L1/1000).toFixed(2)} km</strong>distance</div><div class="stat"><strong>~${min(L1)} min</strong>walk</div><div class="stat"><strong>${more.toFixed(1)}%</strong>longer</div><div class="stat"><strong>${less.toFixed(1)}%</strong>lower risk</div></div></div>`;
+  document.querySelectorAll('.algo-step').forEach(s=>s.classList.add('done'));
+  $('ms').textContent='Computed in '+(performance.now()-t0).toFixed(0)+' ms';
+  $('hint').textContent='Tap the map again to start a new route';
+}
+</script>
 </body>
 </html>
